@@ -10,8 +10,11 @@ for setup + MQTT push for live state) — no LAN mode required.
 - Live printer status, temperatures, print progress, layer and speed sensors
 - Nozzle/bed target temperature control (number entities)
 - Print control buttons: pause / resume / stop / restart
+- **Live camera** over the LAN (PPPP): still-image camera entity at ~5 fps,
+  chamber light switch and camera resolution selector (SD 848×480 / HD 720p)
 - `ankermake.print_control` and `ankermake.send_gcode` services
 - One device per printer, with firmware version and error code diagnostics
+- Managed by the Home Assistant **Marketplace** — updates come from GitHub
 
 ## Entities
 
@@ -38,6 +41,10 @@ offline.
 | Resume print | button | sends print-control resume |
 | Stop print | button | sends print-control stop |
 | Restart print | button | sends print-control restart |
+| Camera | camera | live JPEG stream from the printer's LAN camera (PPPP) |
+| Camera light | switch | chamber light on/off |
+| Camera resolution | select | SD 848×480 / HD 720p |
+| Update | update | Marketplace update entity for this integration |
 
 ## Installation
 
@@ -50,10 +57,32 @@ offline.
 3. Go to **Settings → Devices & Services → Add Integration** and search for
    **"AnkerMake M5"**.
 
-### HACS
+### Home Assistant Marketplace (recommended — HA 2026.11+)
 
-Add this repository as a custom repository (category *Integration*) in HACS,
-install "AnkerMake M5", then restart Home Assistant and add the integration.
+The integration is published on GitHub and managed by the built-in
+**Marketplace** integration, so updates arrive through Home Assistant:
+
+1. **Settings → Marketplace** (first time: connect GitHub when prompted).
+2. **Add from link** → `https://github.com/Th30wl/ankermake-ha`
+   (public mirror of [StudioProLLC/ankermake-ha](https://github.com/StudioProLLC/ankermake-ha)).
+3. Install **AnkerMake M5**, restart HA, then add the integration
+   (**Settings → Devices & Services → Add Integration → AnkerMake M5**).
+
+The Marketplace needs a **public** GitHub repository — hence the mirror.
+Publish to both remotes with `scripts/publish.sh` (see *Updating* below).
+
+## Updating
+
+```bash
+# bump "version" in custom_components/ankermake/manifest.json first
+./scripts/publish.sh 0.3.0
+```
+
+The script tags the release, pushes to `origin` (StudioProLLC) **and** the
+public mirror (Th30wl), and cuts a GitHub release on both. Then update from
+HA: **Settings → Updates → AnkerMake M5 → Install**, and restart HA.
+(The `update.ankermake_m5` entity reflects the state; a Marketplace
+automation can install updates automatically.)
 
 ## Credentials
 
@@ -207,6 +236,7 @@ It prints every state change it observes and a final `PrinterState` summary.
 
 ## Roadmap
 
-The M5 also speaks a LAN protocol (PPPP): camera stream, chamber light,
-file upload and richer controls. **v1 is MQTT cloud only** — PPPP/LAN features
-are planned for a future version.
+v0.2 added the LAN (PPPP) camera: live stream, chamber light and resolution
+selector. Still planned: G-code file upload over PPPP and richer print
+controls — note the printer allows a single PPPP session, so file transfer
+will contend with the camera while a print runs.
