@@ -294,3 +294,27 @@ def apply_mqtt_message(state: PrinterState, obj: dict[str, Any]) -> bool:
     if changed:
         state.last_update = time.time()
     return changed
+
+# ---------------------------------------------------------------------------
+# PPPP / camera helpers
+# ---------------------------------------------------------------------------
+def extract_dsk_key(response: Any, station_sn: str) -> str | None:
+    """Return the PPPP DSK key for ``station_sn`` from a dsk-keys API reply.
+
+    ``/v1/app/equipment/get_dsk_keys`` answers ``{"dsk_keys": [{"station_sn":
+    ..., "dsk_key": ...}, ...]}`` (see ``cli/config.py``); an already
+    re-keyed ``{sn: {"dsk_key": ...}}`` mapping is accepted as well.
+    """
+    if not isinstance(response, dict) or not station_sn:
+        return None
+    entries = response.get("dsk_keys")
+    if isinstance(entries, list):
+        for item in entries:
+            if isinstance(item, dict) and item.get("station_sn") == station_sn:
+                key = item.get("dsk_key")
+                return str(key) if key else None
+        return None
+    item = response.get(station_sn)
+    if isinstance(item, dict) and item.get("dsk_key"):
+        return str(item["dsk_key"])
+    return None

@@ -54,6 +54,7 @@ from .const import (
     CONF_MQTT_PASSWORD,
     CONF_MQTT_USERNAME,
     CONF_P2P_DUID,
+    CONF_P2P_KEY,
     CONF_PASSWORD,
     CONF_PRINTER_IP,
     CONF_PRINTER_MODEL,
@@ -65,10 +66,14 @@ from .const import (
     ENTRY_VERSION,
     REGIONS,
 )
+from .models import extract_dsk_key
 
 _LOGGER = logging.getLogger(__name__)
 
 FALLBACK_TITLE = "AnkerMake M5"
+
+# Printer-dict field the DSK (camera live-view) key is merged into.
+DSK_KEY_FIELD = "_dsk_key"
 
 REGION_OPTIONS: list[selector.SelectOptionDict] = [
     selector.SelectOptionDict(value="eu", label="EU"),
@@ -188,6 +193,7 @@ def _build_entry_data(
         CONF_MQTT_PASSWORD: email,
         CONF_PRINTER_IP: printer.get("ip_addr"),
         CONF_P2P_DUID: printer.get("p2p_did"),
+        CONF_P2P_KEY: printer.get(DSK_KEY_FIELD),
     }
 
 
@@ -400,8 +406,9 @@ class _AnkerMakeFlowBase:
 
         Mirrors ``cli/config.py:load_config_from_api``: ``query_fdm_list``
         carries each printer's ``secret_key`` (the MQTT key); the PPPP device
-        keys from ``equipment_get_dsk_keys`` are requested as well and kept
-        for future LAN/P2P use.
+        keys from ``equipment_get_dsk_keys`` (the camera's live-view key) are
+        merged into each printer dict as ``DSK_KEY_FIELD``. A failing dsk-key
+        request does not fail the flow: the camera fetches the key later.
         """
 
         def _fetch() -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -414,7 +421,15 @@ class _AnkerMakeFlowBase:
             printers = sorted(printers, key=lambda p: p.get("station_id") or 0)
             sns = [p.get("station_sn") for p in printers if p.get("station_sn")]
             if sns:
-                appapi.equipment_get_dsk_keys(station_sns=sns)
+                try:
+                    dsk = appapi.equipment_get_dsk_keys(station_sns=sns)
+                except (APIError, OSError, ValueError) as err:
+                    _LOGGER.warning("AnkerMake camera key request failed: %s", err)
+                    dsk = None
+                printers = [
+                    {**p, DSK_KEY_FIELD: extract_dsk_key(dsk, str(p.get("station_sn") or ""))}
+                    for p in printers
+                ]
             return profile, printers
 
         return await self.hass.async_add_executor_job(_fetch)
@@ -548,6 +563,11 @@ class AnkerMakeOptionsFlow(_AnkerMakeFlowBase, OptionsFlow):
         # Keep a previously stored password when the form did not provide one.
         if not data[CONF_PASSWORD]:
             data[CONF_PASSWORD] = str(entry.data.get(CONF_PASSWORD) or "")
+        # Same for the camera key (and a LAN-discovered printer IP is kept
+        # when the cloud no longer reports one).
+        for key in (CONF_P2P_KEY, CONF_PRINTER_IP):
+            if not data.get(key) and entry.data.get(key):
+                data[key] = entry.data[key]
         title = data[CONF_PRINTER_NAME]
         if data != dict(entry.data) or title != entry.title:
             self.hass.config_entries.async_update_entry(

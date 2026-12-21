@@ -13,9 +13,11 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 
+from .camera_manager import CameraManager
 from .const import (
     ATTR_ACTION,
     ATTR_COMMAND,
+    CAMERA_DATA_KEY,
     DOMAIN,
     SERVICE_PRINT_CONTROL,
     SERVICE_SEND_GCODE,
@@ -106,18 +108,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = AnkerMakeCoordinator(hass, entry)
     hass.data[DOMAIN][entry.entry_id] = coordinator
     entry.runtime_data = coordinator
+    # Camera (PPPP LAN live view): created before the platforms, which look
+    # it up here; kept out of hass.data[DOMAIN] (the services iterate that).
+    camera = CameraManager(hass, entry)
+    hass.data.setdefault(CAMERA_DATA_KEY, {})[entry.entry_id] = camera
 
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         hass.data[DOMAIN].pop(entry.entry_id, None)
+        hass.data[CAMERA_DATA_KEY].pop(entry.entry_id, None)
         raise
-    # Start the MQTT worker only once the platforms are set up, so a failed
+    # Start the workers only once the platforms are set up, so a failed
     # setup cannot leave an orphaned worker thread behind.
     await coordinator.async_start()
+    await camera.async_start()
 
     async def _async_stop_on_shutdown(_event: Event) -> None:
         """Disconnect cleanly on HA shutdown (entries are not unloaded)."""
+        await camera.async_stop()
         await coordinator.async_stop()
 
     entry.async_on_unload(
@@ -134,6 +143,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         domain_data = hass.data.get(DOMAIN, {})
         coordinator = domain_data.pop(entry.entry_id, None)
+        camera = hass.data.get(CAMERA_DATA_KEY, {}).pop(entry.entry_id, None)
+        if camera is not None:
+            await camera.async_stop()
         if coordinator is not None:
             await coordinator.async_stop()
         if not domain_data:

@@ -89,6 +89,27 @@
       "printer_not_found": "The configured printer was not found on this account. To manage a different printer, add it as a new entry."
     }
   },
+  "entity": {
+    "camera": {
+      "camera": {
+        "name": "Camera"
+      }
+    },
+    "select": {
+      "camera_resolution": {
+        "name": "Camera resolution",
+        "state": {
+          "sd": "SD (848x480)",
+          "hd": "HD (720p)"
+        }
+      }
+    },
+    "switch": {
+      "camera_light": {
+        "name": "Camera light"
+      }
+    }
+  },
   "services": {
     "print_control": {
       "name": "Print control",

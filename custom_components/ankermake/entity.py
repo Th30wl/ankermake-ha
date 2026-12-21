@@ -1,6 +1,7 @@
 """Shared entity base class for the AnkerMake M5 integration.
 
-Keeps the three entity platforms (sensor/number/button) consistent:
+Keeps the entity platforms (sensor/number/button, and camera/switch/select
+via ``AnkerMakeCameraManagerEntity``) consistent:
 - one shared ``DeviceInfo`` per printer (built from the config entry data),
 - availability driven by ``coordinator.data.online``,
 - refresh via a coordinator listener registered in ``async_added_to_hass``.
@@ -81,3 +82,34 @@ class AnkerMakeEntity(Entity):
     def _handle_coordinator_update(self) -> None:
         """Write state whenever the coordinator reports a change."""
         self.async_write_ha_state()
+
+
+class AnkerMakeCameraManagerEntity(AnkerMakeEntity):
+    """Base for the camera, camera-light and camera-resolution entities.
+
+    Same device as the MQTT entities, but state/availability come from the
+    PPPP ``CameraManager`` (``connected``, ``latest_jpeg()``, listeners).
+    """
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        coordinator: Any,
+        manager: Any,
+        key: str,
+    ) -> None:
+        """Initialize the entity."""
+        super().__init__(entry, coordinator, key)
+        self.manager = manager
+
+    @property
+    def available(self) -> bool:
+        """Available while the PPPP camera session is up."""
+        return bool(self.manager.connected)
+
+    async def async_added_to_hass(self) -> None:
+        """Listen to the coordinator (device info) and the camera manager."""
+        await super().async_added_to_hass()
+        remove = self.manager.async_add_listener(self._handle_coordinator_update)
+        if callable(remove):
+            self.async_on_remove(remove)
