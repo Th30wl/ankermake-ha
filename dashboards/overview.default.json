@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "lovelace.lovelace",
+  "data": {
+    "config": {
+      "views": [
+        {
+          "title": "Overview",
+          "type": "sections",
+          "max_columns": 3,
+          "sections": [
+            {
+              "type": "grid",
+              "cards": [
+                {
+                  "type": "heading",
+                  "heading": "AnkerMake M5",
+                  "icon": "mdi:printer-3d"
+                },
+                {
+                  "type": "tile",
+                  "entity": "switch.workshop_3d_printer_plug",
+                  "name": "Printer power"
+                },
+                {
+                  "type": "tile",
+                  "entity": "sensor.workshop_3d_printer_plug_power",
+                  "name": "Power draw"
+                },
+                {
+                  "type": "tile",
+                  "entity": "sensor.workshop_ankermake_m5_print_state",
+                  "name": "State"
+                },
+                {
+                  "type": "tile",
+                  "entity": "sensor.workshop_ankermake_m5_nozzle_temperature",
+                  "name": "Nozzle"
+                },
+                {
+                  "type": "tile",
+                  "entity": "sensor.workshop_ankermake_m5_bed_temperature",
+                  "name": "Bed"
+                },
+                {
+                  "type": "tile",
+                  "entity": "sensor.workshop_ankermake_m5_print_progress",
+                  "name": "Progress"
+                },
+                {
+                  "type": "picture-entity",
+                  "entity": "camera.workshop_ankermake_m5_camera",
+                  "camera_view": "live",
+                  "show_name": false,
+                  "show_state": false,
+                  "grid_options": {
+                    "columns": "full"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
