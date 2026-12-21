@@ -1,0 +1,259 @@
+import logging as log
+import requests
+import functools
+import json
+import hashlib
+import time
+import socket
+from libflagship.megajank import ecdh_encrypt_login_password
+
+
+class APIError(Exception):
+
+    def __init__(self, *args, **kwargs):
+        if "json" in kwargs:
+            self.json = kwargs["json"]
+            del kwargs["json"]
+            args = list(args)
+            args.append(self.json)
+        else:
+            self.json = None
+
+        super().__init__(*args)
+
+
+def require_auth_token(func):
+
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not self._auth:
+            raise APIError("Missing auth token")
+        return func(self, *args, **kwargs)
+
+    return wrapper
+
+
+_SENSITIVE_JSON_KEYS = {
+    "auth_token", "token", "password", "secret_key", "dsk_key", "mqtt_key", "p2p_key",
+}
+
+
+def _redact_sensitive(value):
+    if isinstance(value, dict):
+        return {
+            k: ("[REDACTED]" if k.lower() in _SENSITIVE_JSON_KEYS else _redact_sensitive(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_sensitive(item) for item in value]
+    return value
+
+
+def unwrap_api(func):
+
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not self.scope:
+            raise APIError("scope undefined")
+        data = func(self, *args, **kwargs)
+        if data.ok:
+            try:
+                jsn = data.json()
+            except ValueError as exc:
+                raise APIError(f"API returned a non-JSON response: {exc}") from exc
+            if not isinstance(jsn, dict) or "code" not in jsn:
+                raise APIError("API returned an unexpected response shape")
+            if log.getLogger().isEnabledFor(log.DEBUG):
+                log.debug(f"JSON result: {json.dumps(_redact_sensitive(jsn), indent=4)}")
+            if jsn["code"] == 0:
+                data = jsn.get("data")
+                return data
+            else:
+                raise APIError("API error", json=jsn)
+        else:
+            raise APIError(f"API request failed: {data.status_code} {data.reason}")
+
+    return wrapper
+
+
+class AnkerHTTPApi:
+
+    scope = None
+    hosts = {
+        "eu": "make-app-eu.ankermake.com",
+        "us": "make-app.ankermake.com",
+    }
+
+    def __init__(self, auth_token=None, user_id=None, verify=True, region=None, base_url=None):
+        self._auth = auth_token
+        self._user_id = user_id
+        self._verify = verify
+        if base_url:
+            self._base = base_url
+        else:
+            if region in self.hosts:
+                host = self.hosts[region]
+            else:
+                raise APIError("must specify either base_url or region {'eu', 'us'}")
+            self._base = f"https://{host}"
+
+    @classmethod
+    def guess_region(cls):
+        return _find_closest_host(cls.hosts)
+
+    @unwrap_api
+    def _get(self, url, headers=None):
+        full_headers = {}
+        if self._user_id:
+            full_headers["Gtoken"] = hashlib.md5(self._user_id.encode("utf-8"), usedforsecurity=False).hexdigest()
+        if headers:
+            full_headers.update(headers)
+        return requests.get(f"{self._base}{self.scope}{url}", headers=full_headers, verify=self._verify, timeout=(10, 30))
+
+    @unwrap_api
+    def _post(self, url, headers=None, data=None):
+        full_headers = {}
+        if self._user_id:
+            full_headers["Gtoken"] = hashlib.md5(self._user_id.encode("utf-8"), usedforsecurity=False).hexdigest()
+        if headers:
+            full_headers.update(headers)
+        return requests.post(f"{self._base}{self.scope}{url}", headers=full_headers, verify=self._verify, json=data, timeout=(10, 30))
+
+
+class AnkerHTTPAppApiV1(AnkerHTTPApi):
+
+    scope = "/v1/app"
+
+    def get_app_version(self, app_name="Ankermake_Windows", app_version=1, model="-"):
+        return self._post("/ota/get_app_version", data={
+            "app_name": app_name,
+            "app_version": app_version,
+            "model": model
+        })
+
+    @require_auth_token
+    def query_fdm_list(self):
+        return self._post("/query_fdm_list", headers={"X-Auth-Token": self._auth})
+
+    @require_auth_token
+    def equipment_get_dsk_keys(self, station_sns, invalid_dsks=None):
+        if invalid_dsks is None:
+            invalid_dsks = {}
+        return self._post("/equipment/get_dsk_keys", headers={"X-Auth-Token": self._auth}, data={
+            "invalid_dsks": invalid_dsks,
+            "station_sns": station_sns,
+        })
+
+
+class AnkerHTTPPassportApiV1(AnkerHTTPApi):
+
+    scope = "/v1/passport"
+
+    @require_auth_token
+    def profile(self):
+        return self._get("/profile", headers={"X-Auth-Token": self._auth})
+
+
+class AnkerHTTPPassportApiV2(AnkerHTTPApi):
+
+    scope = "/v2/passport"
+
+    def login(self, email, password, captcha_id=None, captcha_answer=None):
+        public_key, encryped_pwd = ecdh_encrypt_login_password(password.encode())
+        headers = {
+            "App_name": "anker_make",
+            "App_version": "",
+            "Model_type": "PC",
+            "Os_type": "windows",
+            "Os_version": "10sp1",
+        }
+        data = {
+            "client_secret_info": {
+                "public_key": public_key,
+            },
+            "email": email,
+            "password": encryped_pwd,
+        }
+        if captcha_id is not None:
+            data["captcha_id"] = captcha_id
+        if captcha_answer is not None:
+            data["answer"] = captcha_answer
+
+        return self._post("/login", headers=headers, data=data)
+
+
+class AnkerHTTPHubApiV1(AnkerHTTPApi):
+
+    scope = "/v1/hub"
+
+    def query_device_info(self, station_sn, check_code):
+        return self._post("/query_device_info", data={
+            "station_sn": station_sn,
+            "check_code": check_code,
+        })
+
+    def ota_get_rom_version(self, printer_sn, check_code, device_type="V8111_Model", current_version_name="V1.0.5"):
+        return self._post("/ota/get_rom_version", data={
+            "sn": printer_sn,
+            "check_code": check_code,
+            "device_type": device_type,
+            "current_version_name": current_version_name,
+        })
+
+
+class AnkerHTTPHubApiV2(AnkerHTTPApi):
+
+    scope = "/v2/hub"
+
+    def query_device_info(self, station_sn, sec_code, sec_ts):
+        return self._post("/query_device_info", data={
+            "station_sn": station_sn,
+            "sec_code": sec_code,
+            "sec_ts": sec_ts,
+        })
+
+    def ota_get_rom_version(self, printer_sn, sec_code, sec_ts, device_type="V8111", current_version_name="V1"):
+        return self._post("/ota/get_rom_version", data={
+            "sn": printer_sn,
+            "sec_code": sec_code,
+            "sec_ts": sec_ts,
+            "device_type": device_type,
+            "current_version_name": current_version_name,
+        })
+
+    def get_p2p_connectinfo(self, printer_sn, sec_code, sec_ts):
+        return self._post("/get_p2p_connectinfo", data={
+            "station_sn": printer_sn,
+            "sec_code": sec_code,
+            "sec_ts": sec_ts,
+        })
+
+
+def _find_closest_host(hosts):
+    host_names = list(hosts.values())
+    connect_times = [_measure_host_connect_time(h, 443) for h in host_names]
+    host_index = connect_times.index(min(connect_times))
+    host_name = host_names[host_index]
+
+    host_keys = list(hosts.keys())
+    position = host_names.index(host_name)
+    return host_keys[position]
+
+
+# A host that silently drops SYNs would otherwise stall region detection for
+# the OS connect timeout (~127 s on Linux).
+_HOST_CONNECT_TIMEOUT_SEC = 5.0
+
+
+def _measure_host_connect_time(host, port=443, timeout=_HOST_CONNECT_TIMEOUT_SEC):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.settimeout(timeout)
+        time_before = time.monotonic()
+        s.connect((host, port))
+        result = time.monotonic() - time_before
+    except (OSError, TimeoutError):
+        return float("inf")
+    finally:
+        s.close()
+    return result

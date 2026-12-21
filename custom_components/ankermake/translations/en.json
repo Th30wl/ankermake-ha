@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "AnkerMake M5",
+        "description": "Connect your AnkerMake M5 printer through the AnkerMake cloud. Either log in with your account **email + password**, paste the contents of `login.json` (AnkerMake Slicer / eufyMake Studio), or enter an API auth token directly. The region is derived automatically when `login.json` or a successful login provides it.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "login_json": "login.json contents",
+          "auth_token": "Auth token",
+          "region": "Region"
+        },
+        "data_description": {
+          "email": "Your AnkerMake / eufyMake account email. Used together with the password for a direct login.",
+          "password": "Your account password, used for the direct login. It is stored on the entry so the options flow can re-login silently when the token expires. Leave empty when using login.json or an auth token.",
+          "login_json": "The full contents of the `login.json` file from the AnkerMake Slicer, or `login_info.json` from eufyMake Studio.",
+          "auth_token": "Alternatively, the API auth token by itself.",
+          "region": "AnkerMake cloud region. Ignored when `login.json` or a direct login derives it."
+        }
+      },
+      "captcha": {
+        "title": "Solve captcha",
+        "description": "The AnkerMake API asked for a captcha to confirm it's you.\n\n![Captcha]({captcha_url})\n\nIf the image does not load, open it in a new tab: {captcha_url}",
+        "data": {
+          "captcha_answer": "Captcha answer"
+        }
+      },
+      "select_printer": {
+        "title": "Select printer",
+        "description": "Several printers were found on this account. Which one should the integration manage?",
+        "data": {
+          "printer_sn": "Printer"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Login failed — check the email/password (or the token) and try again.",
+      "invalid_login_json": "Could not read an auth token from the pasted `login.json` contents.",
+      "invalid_captcha": "That captcha answer did not match. Try again.",
+      "no_printers": "No printers found on this AnkerMake account.",
+      "no_credentials": "Provide your account email + password, the `login.json` contents, or an auth token."
+    },
+    "abort": {
+      "already_configured": "This printer is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "AnkerMake M5",
+        "description": "Refresh the connection (for example after the auth token expired). Submit this form **empty** to re-login silently with the stored email + password, or paste fresh credentials. The region and printer selection work as during setup.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "login_json": "login.json contents",
+          "auth_token": "Auth token",
+          "region": "Region"
+        },
+        "data_description": {
+          "email": "Your AnkerMake / eufyMake account email.",
+          "password": "Your account password, used for the direct login. It is stored on the entry so the options flow can re-login silently when the token expires. Leave empty when using login.json or an auth token.",
+          "login_json": "The full contents of the `login.json` file from the AnkerMake Slicer, or `login_info.json` from eufyMake Studio.",
+          "auth_token": "Alternatively, the API auth token by itself.",
+          "region": "AnkerMake cloud region. Ignored when `login.json` or a direct login derives it."
+        }
+      },
+      "captcha": {
+        "title": "Solve captcha",
+        "description": "The AnkerMake API asked for a captcha to confirm it's you.\n\n![Captcha]({captcha_url})\n\nIf the image does not load, open it in a new tab: {captcha_url}",
+        "data": {
+          "captcha_answer": "Captcha answer"
+        }
+      },
+      "select_printer": {
+        "title": "Select printer",
+        "description": "Several printers were found on this account. Which one should the integration manage?",
+        "data": {
+          "printer_sn": "Printer"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Login failed — check the email/password (or the token) and try again.",
+      "invalid_login_json": "Could not read an auth token from the pasted `login.json` contents.",
+      "invalid_captcha": "That captcha answer did not match. Try again.",
+      "no_printers": "No printers found on this AnkerMake account.",
+      "no_credentials": "Provide your account email + password, the `login.json` contents, or an auth token.",
+      "printer_not_found": "The configured printer was not found on this account. To manage a different printer, add it as a new entry."
+    }
+  },
+  "services": {
+    "print_control": {
+      "name": "Print control",
+      "description": "Control the active print job.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "The action to perform."
+        }
+      }
+    },
+    "send_gcode": {
+      "name": "Send G-code",
+      "description": "Send a raw G-code command to the printer and log the response.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "The G-code command line to send."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "domain": "ankermake",
+  "name": "AnkerMake M5",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Ankermgmt/ankermake-m5-protocol",
+  "integration_type": "device",
+  "iot_class": "cloud_push",
+  "requirements": [
+    "paho-mqtt>=2.0",
+    "pycryptodomex",
+    "crcmod",
+    "tinyec",
+    "requests"
+  ],
+  "version": "0.1.0"
+}

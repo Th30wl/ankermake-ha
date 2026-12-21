@@ -1,0 +1,26 @@
+print_control:
+  name: Print control
+  description: >
+    Control the active print job.
+  fields:
+    action:
+      required: true
+      description: The action to perform.
+      selector:
+        select:
+          options:
+            - pause
+            - resume
+            - stop
+            - restart
+
+send_gcode:
+  name: Send G-code
+  description: >
+    Send a raw G-code command to the printer and log the response.
+  fields:
+    command:
+      required: true
+      description: The G-code command line to send.
+      selector:
+        text:
