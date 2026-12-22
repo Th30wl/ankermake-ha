@@ -19,9 +19,35 @@
                   "icon": "mdi:printer-3d"
                 },
                 {
-                  "type": "tile",
-                  "entity": "switch.workshop_3d_printer_plug",
-                  "name": "Printer power"
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "condition": "template",
+                      "template": "states('sensor.workshop_ankermake_m5_print_state') in ['printing', 'paused', 'heating']"
+                    }
+                  ],
+                  "card": {
+                    "type": "tile",
+                    "entity": "switch.workshop_3d_printer_plug",
+                    "name": "Printer power",
+                    "tap_action": {
+                      "action": "none"
+                    }
+                  }
+                },
+                {
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "condition": "template",
+                      "template": "states('sensor.workshop_ankermake_m5_print_state') not in ['printing', 'paused', 'heating']"
+                    }
+                  ],
+                  "card": {
+                    "type": "tile",
+                    "entity": "switch.workshop_3d_printer_plug",
+                    "name": "Printer power"
+                  }
                 },
                 {
                   "type": "tile",
